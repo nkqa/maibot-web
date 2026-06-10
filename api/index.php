@@ -1,15 +1,12 @@
 <?php
 /**
- * PHP 版主入口 / 路由分发器
+ * API 路由分发器
  *
  * 所有功能通过 GET 参数 action 分发到对应的 PHP 文件。
- * 对应原 Python 版本中 public.py 以外的所有功能。
  */
 
 // ========== 输出缓冲 & 错误抑制（必须在最顶层）==========
-// 捕获所有 PHP 警告/Notice，防止污染 JSON 响应
 ob_start();
-// 生产环境关闭错误显示（错误仍记录到日志）
 ini_set('display_errors', '0');
 error_reporting(E_ALL);
 
@@ -19,7 +16,6 @@ header('Content-Type: application/json; charset=utf-8');
  * 安全输出 JSON（清空缓冲区中的所有内容后输出干净 JSON）
  */
 function safeJsonOut($data) {
-    // 先尝试清空可能残留的警告
     while (ob_get_level() > 0) {
         ob_end_clean();
     }
@@ -41,7 +37,6 @@ $validActions = [
     'turnstile_config',
 ];
 
-// 如果没有指定 action，显示可用命令列表
 if ($action === '') {
     safeJsonOut([
         'status' => 'ok',
@@ -60,7 +55,6 @@ if ($action === '') {
     exit;
 }
 
-// 校验 action 合法性
 if (!in_array($action, $validActions)) {
     http_response_code(400);
     safeJsonOut([
@@ -71,9 +65,9 @@ if (!in_array($action, $validActions)) {
     exit;
 }
 
-// Turnstile 前端配置（返回 site_key，供 JS 动态加载）
+// Turnstile 前端配置
 if ($action === 'turnstile_config') {
-    $_secrets_file = __DIR__ . '/api/config.secrets.php';
+    $_secrets_file = __DIR__ . '/config.secrets.php';
     $_secrets = file_exists($_secrets_file) ? require $_secrets_file : [];
     safeJsonOut([
         'status' => 'ok',
@@ -82,8 +76,8 @@ if ($action === 'turnstile_config') {
     exit;
 }
 
-// 路由分发：将请求转发到对应的功能文件
-$targetFile = __DIR__ . '/api/' . $action . '.php';
+// 路由分发：同目录下的功能文件
+$targetFile = __DIR__ . '/' . $action . '.php';
 if (!file_exists($targetFile)) {
     http_response_code(500);
     safeJsonOut([

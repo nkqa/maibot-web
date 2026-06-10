@@ -23,7 +23,7 @@ function goQuery(id) {
 }
 
 // ========== 通用请求工具 ==========
-const API = 'index.php?action=';
+const API = 'api/index.php?action=';
 
 async function apiGet(action, params) {
     const qs = new URLSearchParams(params).toString();
