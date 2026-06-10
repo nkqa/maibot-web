@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>舞萌DX助手-网页版</title>
+    <link rel="stylesheet" href="static/css/style.css">
+    <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?onload=onTurnstileLoadCallback&render=explicit" async defer></script>
+    <!-- html2canvas：用于浏览器端生成成绩单图片 -->
+    <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js" async defer></script>
+    <!-- 字体 -->
+    <script src="https://cdn.jsdmirror.com/gh/nkqa/static@main/js/lang-font.js"></script>
+    <link rel="stylesheet" href="https://cdn.jsdmirror.com/gh/nkqa/static@main/css/lang-font.css">
+</head>
+<body>
+
+<div class="header">
+    <h1>舞萌DX 助手</h1>
+    <p>PHP Edition &mdash; 基于 diving-fish 查分器数据</p>
+</div>
+
+<div class="tabs">
+    <button class="tab-btn active" data-tab="home">首页</button>
+    <button class="tab-btn" data-tab="random">随机歌曲</button>
+    <button class="tab-btn" data-tab="search">查歌</button>
+    <button class="tab-btn" data-tab="query">乐曲详情</button>
+    <button class="tab-btn" data-tab="inner_level">定数查歌</button>
+    <button class="tab-btn" data-tab="fortune">今日运势</button>
+    <button class="tab-btn" data-tab="score_line">分数线</button>
+    <button class="tab-btn" data-tab="best">Best成绩单</button>
+</div>
+
+<div class="container">
+
+    <!-- ====== 首页 ====== -->
+    <div class="panel active" id="panel-home">
+        <div class="home-hero">
+            <div class="home-icon">🎵</div>
+            <h2>舞萌DX 助手</h2>
+            <p class="home-subtitle">基于 diving-fish 查分器数据的舞萌DX 辅助工具</p>
+        </div>
+
+        <!-- 功能导航卡片 -->
+        <div class="home-cards">
+            <a class="home-card" onclick="document.querySelector('[data-tab=random]').click()">
+                <div class="home-card-icon">🎲</div>
+                <h3>随机歌曲</h3>
+                <p>随机抽取一首乐曲，支持按类型/难度/等级筛选</p>
+            </a>
+            <a class="home-card" onclick="document.querySelector('[data-tab=search]').click()">
+                <div class="home-card-icon">🔍</div>
+                <h3>查歌</h3>
+                <p>通过关键词快速搜索乐曲标题，支持中英文模糊匹配</p>
+            </a>
+            <a class="home-card" onclick="document.querySelector('[data-tab=query]').click()">
+                <div class="home-card-icon">📋</div>
+                <h3>乐曲详情</h3>
+                <p>按歌曲编号查询完整乐曲信息与谱面详情（TAP/HOLD/SLIDE/BREAK）</p>
+            </a>
+            <a class="home-card" onclick="document.querySelector('[data-tab=inner_level]').click()">
+                <div class="home-card-icon">📊</div>
+                <h3>定数查歌</h3>
+                <p>按谱面定数范围检索歌曲，推分/越级必备工具</p>
+            </a>
+            <a class="home-card" onclick="document.querySelector('[data-tab=score_line]').click()">
+                <div class="home-card-icon">📐</div>
+                <h3>分数线</h3>
+                <p>计算目标达成率所需的 TAP/HOLD/SLIDE/BREAK 分数</p>
+            </a>
+            <a class="home-card" onclick="document.querySelector('[data-tab=best]').click()">
+                <div class="home-card-icon">🏆</div>
+                <h3>Best 成绩单</h3>
+                <p>生成 Best 40 / Best 50 精美成绩单图片，一键分享</p>
+            </a>
+            <a class="home-card" onclick="document.querySelector('[data-tab=fortune]').click()">
+                <div class="home-card-icon">✨</div>
+                <h3>今日运势</h3>
+                <p>查看今日舞萌人品值、宜忌事项与推荐曲目</p>
+            </a>
+        </div>
+
+        <!-- 数据来源 -->
+        <div class="home-section">
+            <h3 class="home-section-title">数据来源</h3>
+            <div class="home-info-box">
+                <p>本站所有乐曲数据（曲名、艺术家、定数、难度等级等）均来自 <strong>Diving-Fish 舞萌DX 查分器</strong> 的公开 API 接口。</p>
+                <ul>
+                    <li><strong>乐曲数据 API：</strong><code>https://www.diving-fish.com/api/maimaidxprober/music_data</code></li>
+                    <li><strong>玩家成绩 API：</strong><code>https://www.diving-fish.com/api/maimaidxprober/query/player</code></li>
+                    <li><strong>封面图资源：</strong><code>https://www.diving-fish.com/covers/{id}.png</code></li>
+                </ul>
+                <p>Diving-Fish 查分器是目前国内最权威的舞萌DX 数据平台，由玩家社区维护。感谢水鱼及所有贡献者的辛勤工作！</p>
+            </div>
+        </div>
+
+        <div class="home-section">
+            <h3 class="home-section-title">关于本站</h3>
+            <div class="home-info-box">
+                <p>本站为 <strong>PHP Edition</strong> 版本的舞萌DX 助手，前端纯静态 + PHP 后端 API 架构，无需数据库即可运行。</p>
+                <p>所有功能均通过浏览器端直接调用后端 API 实现，数据实时从 Diving-Fish 查分器获取并本地缓存，保证响应速度的同时确保数据准确性。</p>
+                <div class="home-footer-note">
+                    本站仅供学习交流使用，舞萌DX (maimai DX) 为 SEGA / 世嘉娱乐的注册商标。
+                    <br><br>
+                    <a href="agreement.html" style="color:#e94560;text-decoration:none;">用户协议</a> &nbsp;|&nbsp; <a href="agreement.html" style="color:#e94560;text-decoration:none;">隐私政策</a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ====== 随机歌曲 ====== -->
+    <div class="panel" id="panel-random">
+        <div class="form-row">
+            <div class="form-group">
+                <label>类型（可选）</label>
+                <select id="rand-type"><option value="">全部</option><option value="dx">DX</option><option value="sd">标准 (SD)</option></select>
+            </div>
+            <div class="form-group">
+                <label>难度颜色（可选）</label>
+                <select id="rand-diff"><option value="">全部</option><option value="绿">绿 Basic</option><option value="黄">黄 Adv</option><option value="红">红 Exp</option><option value="紫">紫 Mst</option><option value="白">白 Re:M</option></select>
+            </div>
+            <div class="form-group">
+                <label>难度等级（可选）如 13+、14</label>
+                <input type="text" id="rand-level" placeholder="留空则不限制">
+            </div>
+        </div>
+        <button class="btn-go" onclick="doRandom()">随机一首歌</button>
+        <div class="result-area" id="res-random"></div>
+    </div>
+
+    <!-- ====== 查歌 ====== -->
+    <div class="panel" id="panel-search">
+        <div class="form-row">
+            <div class="form-group" style="flex:2">
+                <label>输入关键词搜索乐曲标题</label>
+                <input type="text" id="search-keyword" placeholder="例如：幻境、Garakuta、Vocabulary...">
+            </div>
+        </div>
+        <button class="btn-go" onclick="doSearch()">搜索</button>
+        <div class="result-area" id="res-search"></div>
+    </div>
+
+    <!-- ====== 乐曲详情 ====== -->
+    <div class="panel" id="panel-query">
+        <div class="form-row">
+            <div class="form-group">
+                <label>歌曲编号</label>
+                <input type="text" id="query-id" placeholder="例如：106、799">
+            </div>
+            <div class="form-group">
+                <label>难度（可选，查看谱面详情）</label>
+                <select id="query-diff"><option value="">仅乐曲信息</option><option value="绿">绿 Basic</option><option value="黄">黄 Adv</option><option value="红">红 Exp</option><option value="紫">紫 Mst</option><option value="白">白 Re:MASTER</option></select>
+            </div>
+        </div>
+        <button class="btn-go" onclick="doQuery()">查询</button>
+        <div class="result-area" id="res-query"></div>
+    </div>
+
+    <!-- ====== 定数查歌 ====== -->
+    <div class="panel" id="panel-inner_level">
+        <div class="form-row">
+            <div class="form-group">
+                <label>定数下限</label>
+                <input type="number" step="0.1" id="il-min" placeholder="例如：13.0">
+            </div>
+            <div class="form-group">
+                <label>定数上限（留空则为精确查询）</label>
+                <input type="number" step="0.1" id="il-max" placeholder="留空 = 精确匹配下限">
+            </div>
+        </div>
+        <button class="btn-go" onclick="doInnerLevel()">查询</button>
+        <div class="result-area" id="res-inner_level"></div>
+    </div>
+
+    <!-- ====== 今日运势 ====== -->
+    <div class="panel" id="panel-fortune">
+        <p style="color:#aaa;font-size:13px;margin-bottom:14px;">点击下方按钮即可查看今日舞萌运势（基于浏览器本地生成，每日固定）</p>
+        <button class="btn-go" onclick="doFortune()">查看今日运势</button>
+        <div class="result-area" id="res-fortune"></div>
+    </div>
+
+    <!-- ====== 分数线 ====== -->
+    <div class="panel" id="panel-score_line">
+        <div class="form-row">
+            <div class="form-group">
+                <label>难度</label>
+                <select id="sl-diff">
+                    <option value="绿">绿 / Basic</option>
+                    <option value="黄">黄 / Advanced</option>
+                    <option value="红">红 / Expert</option>
+                    <option value="紫" selected>紫 / Master</option>
+                    <option value="白">白 / Re:Master</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label>歌曲 ID（数字）</label>
+                <input type="text" id="sl-id" placeholder="例如：799、106">
+            </div>
+        </div>
+        <div class="form-row">
+            <div class="form-group">
+                <label>目标分数线 (%)</label>
+                <input type="number" step="0.01" id="sl-line" placeholder="例如：100">
+            </div>
+        </div>
+        <div style="margin-bottom:12px;">
+            <button class="btn-go" style="font-size:12px;padding:6px 16px;" onclick="doScoreLineHelp()">帮助说明</button>
+            <button class="btn-go" onclick="doScoreLine()">计算分数线</button>
+        </div>
+        <div class="result-area" id="res-score_line"></div>
+    </div>
+
+    <!-- ====== Best 成绩单 ====== -->
+    <div class="panel" id="panel-best">
+        <div class="form-row">
+            <div class="form-group">
+                <label>模式</label>
+                <select id="best-mode"><option value="b50">Best 50</option><option value="b40">Best 40</option></select>
+            </div>
+            <div class="form-group">
+                <label>水鱼查分器用户名或绑定QQ号</label>
+                <input type="text" id="best-user" placeholder="查分器中的用户名或QQ号">
+            </div>
+        </div>
+        <div class="form-row">
+            <div class="form-group">
+                <label>生成方式</label>
+                <select id="best-render-mode">
+                    <option value="server">在服务端生成（PNG 图片）</option>
+                    <option value="browser" selected>在浏览器生成（HTML 卡片）</option>
+                </select>
+            </div>
+        </div>
+        <p id="best-browser-hint" class="best-browser-hint">无需进行机器人验证，直接查询即可</p>
+        <button class="btn-go" onclick="doBest()">查询成绩单</button>
+        <!-- 浏览器模式专用：生成图片下载按钮（默认隐藏，成绩渲染后显示） -->
+        <div style="text-align:center;display:none;" id="btn-best-download-wrap">
+            <button class="btn-best-download" id="btn-best-download" onclick="downloadBestImage()">
+                <span class="btn-icon">&#x2B07;</span> 下载成绩图
+            </button>
+        </div>
+        <div id="recaptcha-container" style="margin-top:12px;display:flex;justify-content:center;"></div>
+        <div class="result-area" id="res-best"></div>
+    </div>
+
+</div>
+
+<script src="static/js/app.js"></script>
+</body>
+</html>

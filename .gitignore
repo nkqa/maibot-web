@@ -1,0 +1,24 @@
+# 密钥配置文件（包含真实密钥，勿提交）
+api/config.secrets.php
+
+# PHP 缓存（可重新生成，含封面图缓存和乐曲数据）
+cache/
+
+# 服务器日志
+*.log
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# 依赖（如有 vendor 目录）
+vendor/
+
+# composer
+composer.lock
