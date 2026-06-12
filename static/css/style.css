@@ -189,6 +189,11 @@ button.btn-go:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
 .song-info p { color: #aaa; font-size: 13px; margin: 2px 0; }
 .song-levels { margin-top: 6px; }
 
+.song-audio {
+    border-radius: 6px;
+    outline: none;
+}
+
 /* ========== Detail Button ========== */
 .btn-detail {
     background: rgba(233,69,96,0.15);
@@ -280,6 +285,99 @@ button.btn-go:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
 }
 .search-item:hover { background: rgba(255,255,255,0.06); }
 .search-item:last-child { border-bottom: none; }
+
+/* ========== Rich Search Result (LXNS) ========== */
+.search-list { display: flex; flex-direction: column; gap: 4px; }
+.search-item-rich {
+    display: flex;
+    gap: 12px;
+    padding: 10px 14px;
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 8px;
+    cursor: pointer;
+    transition: background 0.15s, border-color 0.15s;
+    align-items: center;
+}
+.search-item-rich:hover {
+    background: rgba(255,255,255,0.05);
+    border-color: rgba(255,255,255,0.15);
+}
+.search-cover {
+    width: 56px;
+    height: 56px;
+    border-radius: 8px;
+    object-fit: cover;
+    flex-shrink: 0;
+    background: rgba(255,255,255,0.04);
+}
+.search-body { flex: 1; min-width: 0; }
+.search-title-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 4px;
+}
+.search-title-row strong {
+    color: #fff;
+    font-size: 14px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.search-meta {
+    color: #888;
+    font-size: 12px;
+    margin-bottom: 4px;
+}
+.search-levels { display: flex; gap: 3px; flex-wrap: wrap; }
+
+/* ========== Song Detail: Charter Table & Aliases ========== */
+.song-section {
+    margin-top: 14px;
+    padding: 12px 14px;
+    background: rgba(255,255,255,0.03);
+    border: 1px solid rgba(255,255,255,0.07);
+    border-radius: 8px;
+}
+.section-title-sm {
+    color: #ccc;
+    font-size: 13px;
+    font-weight: normal;
+    margin: 0 0 8px 0;
+    padding-bottom: 6px;
+    border-bottom: 1px solid rgba(255,255,255,0.07);
+}
+.charter-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+}
+.charter-table th,
+.charter-table td {
+    padding: 7px 10px;
+    border-bottom: 1px solid rgba(255,255,255,0.06);
+    text-align: left;
+}
+.charter-table th {
+    color: #888;
+    font-weight: normal;
+    font-size: 12px;
+}
+.charter-table tr:last-child td { border-bottom: none; }
+
+.alias-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+.alias-tag {
+    display: inline-block;
+    padding: 3px 10px;
+    background: rgba(100,149,237,0.15);
+    color: #7eb3ff;
+    border-radius: 20px;
+    font-size: 12px;
+}
 
 /* ========== Difficulty Search Table ========== */
 .ds-table {
@@ -449,6 +547,31 @@ button.btn-go:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
 /* ========== Best 成绩单 - 浏览器端渲染（HTML 卡片） ========== */
 
 /* 浏览器模式提示文字 */
+/* ============================================================
+   Best 成绩单 - 浏览器端渲染（固定尺寸 + 视觉缩放）
+   截图目标始终固定 1200px，视觉显示用 transform 缩放
+   ============================================================ */
+
+/* 缩放外层容器：仅用于视觉缩放（transform 不影响截图尺寸） */
+.best-scaling-wrap {
+    --best-scale: min(1.5, calc(100vw / 800px));
+    width: 1200px; /* 自然宽度，transform 缩放后视觉宽度 = 1200 * scale */
+    transform: scale(var(--best-scale));
+    transform-origin: top left;
+}
+/* 父容器需预留缩放后的实际高度（transform 不占布局空间） */
+#res-best:has(.best-scaling-wrap) {
+    max-width: 100%;
+}
+
+/* 截图目标：固定宽度，html2canvas 始终截取此尺寸 */
+#best-screenshot-target {
+    width: 1200px;
+    max-width: none !important;
+}
+
+/* ===== 内部元素全部使用固定 px 值（视觉缩放由外层 transform 统一处理） ===== */
+
 .best-browser-hint {
     font-size: 12px;
     color: #45c125;
@@ -458,7 +581,7 @@ button.btn-go:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
 #best-render-mode[value="server"] ~ * .best-browser-hint,
 .best-browser-hint[style*="display:none"] { /* 由 JS 控制显隐 */ }
 
-/* 结果区域：允许横向滚动（5列卡片可能较宽） */
+/* 结果区域：允许横向滚动 */
 #res-best {
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
@@ -503,15 +626,15 @@ button.btn-go:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
     padding-left: 2px;
 }
 
-/* 卡片网格（固定每行5首，紧凑布局） */
+/* 卡片网格（固定每行5首，每张固定宽度） */
 .best-grid {
     display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(5, 1fr);
     gap: 5px;
     margin-bottom: 4px;
 }
 
-/* 单张卡片（紧凑版） */
+/* 单张卡片 */
 .best-card {
     border-radius: 6px;
     padding: 5px;
@@ -526,7 +649,7 @@ button.btn-go:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
     box-shadow: 0 3px 10px rgba(0,0,0,0.25);
 }
 
-/* 封面图（缩小） */
+/* 封面图 */
 .best-cover {
     width: 40px;
     height: 40px;
@@ -630,7 +753,7 @@ button.btn-go:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
     margin-top: auto;
 }
 
-/* SD/DX 分隔线（缩小） */
+/* SD/DX 分隔线 */
 .best-separator {
     text-align: center;
     margin: 10px 0 6px;

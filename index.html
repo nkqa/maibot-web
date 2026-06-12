@@ -83,13 +83,13 @@
         <div class="home-section">
             <h3 class="home-section-title">数据来源</h3>
             <div class="home-info-box">
-                <p>本站所有乐曲数据（曲名、艺术家、定数、难度等级等）均来自 <strong>Diving-Fish 舞萌DX 查分器</strong> 的公开 API 接口。</p>
+                <p>本站乐曲数据由以下多个权威来源组合而成：</p>
                 <ul>
-                    <li><strong>乐曲数据 API：</strong><code>https://www.diving-fish.com/api/maimaidxprober/music_data</code></li>
-                    <li><strong>玩家成绩 API：</strong><code>https://www.diving-fish.com/api/maimaidxprober/query/player</code></li>
-                    <li><strong>封面图资源：</strong><code>https://www.diving-fish.com/covers/{id}.png</code></li>
+                    <li><strong>基础乐曲数据：</strong><a href="https://www.diving-fish.com/" target="_blank" rel="nofollow">Diving-Fish 舞萌DX 查分器</a> 公开 API 接口</li>
+                    <li><strong>乐曲别名、谱师信息：</strong><a href="https://lxns.net/" target="_blank" rel="nofollow">LXNS 音游数据库</a> API（实时更新）</li>
+                    <li><strong>封面图资源：</strong>CDN 直连（无需中转服务器）</li>
                 </ul>
-                <p>Diving-Fish 查分器是目前国内最权威的舞萌DX 数据平台，由玩家社区维护。感谢水鱼及所有贡献者的辛勤工作！</p>
+                <p>Diving-Fish 查分器是目前国内最权威的舞萌DX 数据平台，由玩家社区维护。<br>感谢水鱼及所有贡献者的辛勤工作！</p>
             </div>
         </div>
 
@@ -131,8 +131,8 @@
     <div class="panel" id="panel-search">
         <div class="form-row">
             <div class="form-group" style="flex:2">
-                <label>输入关键词搜索乐曲标题</label>
-                <input type="text" id="search-keyword" placeholder="例如：幻境、Garakuta、Vocabulary...">
+                <label>多字段搜索（曲名 / BPM / ID / 曲师 / 别名）</label>
+                <input type="text" id="search-keyword" placeholder="曲名 / BPM / ID / 曲师 / 别名 ...">
             </div>
         </div>
         <button class="btn-go" onclick="doSearch()">搜索</button>

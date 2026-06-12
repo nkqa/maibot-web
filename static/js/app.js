@@ -77,6 +77,82 @@ function renderTypeBadge(songType) {
     return '<span class="type-badge ' + cls + '">' + label + '</span>';
 }
 
+// ========== LXNS API（浏览器直接请求） ==========
+const LXNS_BASE = 'https://maimai.lxns.net/api/v0/maimai';
+
+/** 缓存：别名列表 { songId: [alias1, alias2, ...] } */
+var _lxnsAliasCache = null;
+
+/** 获取 LXNS 单曲详情（含各难度谱师、notes 等） */
+async function fetchLxnsSong(songId) {
+    try {
+        var res = await fetch(LXNS_BASE + '/song/' + songId);
+        if (!res.ok) return null;
+        return await res.json();
+    } catch (e) {
+        console.warn('[LXNS] 获取曲目详情失败:', e.message);
+        return null;
+    }
+}
+
+/** 获取 LXNS 别名列表（全局缓存一次） */
+async function fetchLxnsAliases() {
+    if (_lxnsAliasCache) return _lxnsAliasCache;
+    try {
+        var res = await fetch(LXNS_BASE + '/alias/list');
+        if (!res.ok) { _lxnsAliasCache = {}; return _lxnsAliasCache; }
+        var list = await res.json();
+        var map = {};
+        // 实际格式：{ aliases: [{ song_id: 8, aliases: ["别名1", "别名2"] }, ...] }
+        (list.aliases || []).forEach(function (a) {
+            map[a.song_id] = a.aliases || [];
+        });
+        _lxnsAliasCache = map;
+        return map;
+    } catch (e) {
+        console.warn('[LXNS] 获取别名列表失败:', e.message);
+        _lxnsAliasCache = {};
+        return _lxnsAliasCache;
+    }
+}
+
+/** 获取 LXNS 完整曲目列表（用于查歌） */
+async function fetchLxnsSongList() {
+    try {
+        var res = await fetch(LXNS_BASE + '/song/list');
+        if (!res.ok) return null;
+        return await res.json();
+    } catch (e) {
+        console.warn('[LXNS] 获取曲目列表失败:', e.message);
+        return null;
+    }
+}
+
+/** 版本号 → 中文名映射 */
+const VERSION_MAP = {
+    'maimai': '舞萌', 'maimaiPLUS': '舞萌+',
+    'maimaiGreeN': '舞萌 GreeN', 'maimaiGreeNPLUS': '舞萌 GreeN+',
+    'maimaiORANGE': '舞萌 ORANGE', 'maimaiORANGEPLUS': '舞萌 ORANGE+',
+    'maimaiPiNK': '舞萌 PiNK', 'maimaiPiNKPLUS': '舞萌 PiNK+',
+    'maimaiMURASAKi': '舞萌 MURASAKi', 'maimaiMURASAKiPLUS': '舞萌 MURASAKi+',
+    'maimaiMiLK': '舞萌 MiLK', 'maimaiMiLKPLUS': '舞萌 MiLK+',
+    'maimaiFiNALE': '舞萌 FiNALE',
+    'maimaiDX': 'maimai DX', 'maimaiDXPLUS': 'maimai DX+',
+    'maimaiDX2021': 'maimai DX 2021', 'maimaiDX2022': 'maimai DX 2022',
+    'maimaiDX2023': 'maimai DX 2023', 'maimaiDX2024': 'maimai DX 2024',
+    'maimaiDX2025': 'maimai DX 2025'
+};
+
+/** 版本号 → 简称 */
+const VERSION_SHORT = {
+    'maimai': '初代', 'maimaiPLUS': '+', 'maimaiGreeN': 'G', 'maimaiGreeNPLUS': 'G+',
+    'maimaiORANGE': 'O', 'maimaiORANGEPLUS': 'O+', 'maimaiPiNK': 'P', 'maimaiPiNKPLUS': 'P+',
+    'maimaiMURASAKi': 'M', 'maimaiMURASAKiPLUS': 'M+', 'maimaiMiLK': 'MiLK', 'maimaiMiLKPLUS': 'MiLK+',
+    'maimaiFiNALE': 'FiNALE', 'maimaiDX': 'DX', 'maimaiDXPLUS': 'DX+',
+    'maimaiDX2021': '2021', 'maimaiDX2022': '2022', 'maimaiDX2023': '2023',
+    'maimaiDX2024': '2024', 'maimaiDX2025': '2025'
+};
+
 // ========== 1. 随机歌曲（纯浏览器本地运行） ==========
 
 /** 难度名称 → 索引映射 */
@@ -155,7 +231,7 @@ async function doRandom() {
     // 构建显示数据
     var id = music.id;
     var title = music.title;
-    var coverUrl = 'https://cdn.jsdmirror.com/gh/nkqa/maimai-cover-images@main/covers/' + getCoverLen5Id(id) + '.png';
+    var coverUrl = 'https://rhythm-games-cover-images.mcneko.com/maimai/' + getCoverLen5Id(id) + '.png';
     var levels = music.level || [];
 
     showResult('res-random',
@@ -171,62 +247,247 @@ async function doRandom() {
     );
 }
 
-// ========== 2. 查歌 ==========
+// ========== 2. 查歌（LXNS 完整曲目列表 + 多字段搜索） ==========
+var _lxnsSongListCache = null;
+
+/** 获取封面 URL（与后端 get_cover_len5_id 逻辑一致：DX ID 减 10000 后补零） */
+function getCoverUrl(songId) {
+    return 'https://rhythm-games-cover-images.mcneko.com/maimai/' + getCoverLen5Id(songId) + '.png';
+}
+
+/** 从 LXNS difficulties 对象中提取指定类型的难度等级 */
+function extractLevelsByType(difficulties, typeKey) {
+    var levels = [];
+    var list = difficulties[typeKey] || [];
+    for (var i = 0; i < list.length; i++) levels.push(list[i].level);
+    return levels;
+}
+
 async function doSearch() {
     var kw = document.getElementById('search-keyword').value.trim();
     if (!kw) return showResult('res-search', '请输入关键词', true);
     showLoading('res-search');
 
-    var r = await apiGet('search', { keyword: kw });
-    if (r.status !== 'ok') return showResult('res-search', r.data, true);
-
-    if (!r.data.includes('\n') && !r.data.includes('.')) {
-        return showResult('res-search', r.data, true);
+    // 从 LXNS 获取完整曲目列表（缓存）
+    if (!_lxnsSongListCache) {
+        var listData = await fetchLxnsSongList();
+        if (!listData || !listData.songs) return showResult('res-search', '无法获取曲目数据，请稍后重试', true);
+        _lxnsSongListCache = listData.songs;
     }
 
-    var items = r.data.split('\n').filter(function (l) { return l.trim(); });
-    var html = '<p style="color:#aaa;margin-bottom:8px;">找到 ' + items.length + ' 条结果：</p>';
-    items.forEach(function (item) {
-        var m = item.match(/^(\d+)\.\s+(.+)$/);
-        if (m) {
-            html += '<div class="search-item" onclick="document.getElementById(\'query-id\').value=\'' + m[1] + '\';document.querySelector(\'[data-tab=query]\').click();">' + item + '</div>';
-        } else {
-            html += '<div class="search-item">' + item + '</div>';
+    // 同时获取别名列表（用于别名搜索）
+    var aliasMap = await fetchLxnsAliases();
+
+    var songs = _lxnsSongListCache;
+    var q = kw.toLowerCase();
+
+    // 多字段模糊匹配：曲名、ID、BPM、艺术家、谱师、别名
+    var results = [];
+    for (var i = 0; i < songs.length; i++) {
+        var s = songs[i];
+        var hit = false;
+        var fields = [
+            String(s.id || ''),
+            (s.title || '').toLowerCase(),
+            (s.artist || '').toLowerCase(),
+            String(s.bpm || '')
+        ];
+        for (var f = 0; f < fields.length; f++) {
+            if (fields[f].indexOf(q) !== -1) { hit = true; break; }
         }
-    });
+        // 谱师匹配（note_designer 字段）
+        if (!hit && s.difficulties) {
+            var allDiff = [];
+            if (s.difficulties.standard) allDiff = allDiff.concat(s.difficulties.standard);
+            if (s.difficulties.dx) allDiff = allDiff.concat(s.difficulties.dx);
+            for (var c = 0; c < allDiff.length; c++) {
+                if ((allDiff[c].note_designer || '').toLowerCase().indexOf(q) !== -1) { hit = true; break; }
+            }
+        }
+        // 别名匹配（alias 列表）
+        if (!hit && aliasMap[String(s.id)]) {
+            var aliases = aliasMap[String(s.id)];
+            for (var a = 0; a < aliases.length; a++) {
+                if (aliases[a].toLowerCase().indexOf(q) !== -1) { hit = true; break; }
+            }
+        }
+        if (hit) results.push(s);
+    }
+
+    if (results.length === 0) {
+        return showResult('res-search', '没有找到匹配的乐曲', true);
+    }
+    if (results.length >= 100) {
+        return showResult('res-search', '结果过多（' + results.length + ' 条），请缩小查询范围', true);
+    }
+
+    // 展开结果：同时有标准+DX的曲目拆为两条
+    var displayItems = [];
+    for (var j = 0; j < results.length; j++) {
+        var song = results[j];
+        var hasStd = song.difficulties && song.difficulties.standard && song.difficulties.standard.length > 0;
+        var hasDx = song.difficulties && song.difficulties.dx && song.difficulties.dx.length > 0;
+        if (hasStd && hasDx) {
+            // 拆成两条
+            displayItems.push({ song: song, mode: 'std' });
+            displayItems.push({ song: song, mode: 'dx' });
+        } else {
+            displayItems.push({ song: song, mode: hasDx ? 'dx' : 'std' });
+        }
+    }
+
+    var html = '<p style="color:#aaa;margin-bottom:10px;">找到 ' + displayItems.length + ' 条结果：</p>';
+    html += '<div class="search-list">';
+
+    for (var k = 0; k < displayItems.length; k++) {
+        var item = displayItems[k];
+        var song = item.song;
+        var sid = String(song.id);
+        var isDxMode = (item.mode === 'dx');
+
+        // DX 模式下用 Diving-Fish 风格的 ID（原ID + 10000）
+        var dfQueryId = isDxMode ? (parseInt(sid) + 10000) : sid;
+
+        // 封面：直接用 getCoverUrl（与后端 get_cover_len5_id 逻辑一致，DX ID 自动减10000）
+        var coverUrl = getCoverUrl(dfQueryId);
+        var ver = song.version || '';
+        // version 是数字（如 10000=初代, 11000=+, ...），转简称
+        var verName = ver;
+        if (ver >= 10000 && ver < 20000) verName = VERSION_SHORT['maimai'] || '初代';
+        else if (ver >= 11000 && ver < 12000) verName = VERSION_SHORT['maimaiPLUS'] || '+';
+        else if (ver >= 12000 && ver < 13000) verName = VERSION_SHORT['maimaiGreeN'] || 'G';
+        else if (ver >= 12500 && ver < 12600) verName = VERSION_SHORT['maimaiGreeNPLUS'] || 'G+';
+        else if (ver >= 13000 && ver < 14000) verName = VERSION_SHORT['maimaiORANGE'] || 'O';
+        else if (ver >= 13500 && ver < 13600) verName = VERSION_SHORT['maimaiORANGEPLUS'] || 'O+';
+        else if (ver >= 14000 && ver < 15000) verName = VERSION_SHORT['maimaiPiNK'] || 'P';
+        else if (ver >= 14500 && ver < 14600) verName = VERSION_SHORT['maimaiPiNKPLUS'] || 'P+';
+        else if (ver >= 15000 && ver < 16000) verName = VERSION_SHORT['maimaiMURASAKi'] || 'M';
+        else if (ver >= 15500 && ver < 15600) verName = VERSION_SHORT['maimaiMURASAKiPLUS'] || 'M+';
+        else if (ver >= 16000 && ver < 17000) verName = VERSION_SHORT['maimaiMiLK'] || 'MiLK';
+        else if (ver >= 16500 && ver < 16600) verName = VERSION_SHORT['maimaiMiLKPLUS'] || 'MiLK+';
+        else if (ver >= 17000 && ver < 18000) verName = VERSION_SHORT['maimaiFiNALE'] || 'FiNALE';
+        else if (ver >= 19000 && ver < 19100) verName = VERSION_SHORT['maimaiDX'] || 'DX';
+        else if (ver >= 19100 && ver < 19200) verName = VERSION_SHORT['maimaiDXPLUS'] || 'DX+';
+        else if (ver >= 19200 && ver < 19300) verName = VERSION_SHORT['maimaiDX2021'] || '2021';
+        else if (ver >= 19300 && ver < 19400) verName = VERSION_SHORT['maimaiDX2022'] || '2022';
+        else if (ver >= 19400 && ver < 19500) verName = VERSION_SHORT['maimaiDX2023'] || '2023';
+        else if (ver >= 19500 && ver < 19600) verName = VERSION_SHORT['maimaiDX2024'] || '2024';
+        else if (ver >= 19600) verName = VERSION_SHORT['maimaiDX2025'] || '2025';
+
+        var typeBadge = renderTypeBadge(isDxMode ? 'DX' : 'SD');
+
+        // 难度等级（按模式只显示对应类型的难度）
+        var lvHtml = '';
+        var lvCls = ['lv-bas', 'lv-adv', 'lv-exp', 'lv-mst', 'lv-re'];
+        var levels = extractLevelsByType(song.difficulties, isDxMode ? 'dx' : 'standard');
+        for (var li = 0; li < levels.length && li < 5; li++) {
+            lvHtml += '<span class="level-tag ' + lvCls[li] + '">' + levels[li] + '</span>';
+        }
+
+        // 封面：直接用完整 URL
+        html += '<div class="search-item-rich" onclick="goQuery(' + dfQueryId + ')">' +
+            '<img class="search-cover" src="' + coverUrl + '" alt="" onerror="this.style.display=\'none\'">' +
+            '<div class="search-body">' +
+                '<div class="search-title-row">' + typeBadge + '<strong>' + (song.title || '') + '</strong></div>' +
+                '<div class="search-meta">ID:' + dfQueryId + ' | ' + verName + ' | ' + (isDxMode ? 'DX' : '标准') + ' | BPM:' + (song.bpm || '-') + '</div>' +
+                '<div class="search-levels">' + lvHtml + '</div>' +
+            '</div>' +
+        '</div>';
+    }
+    html += '</div>';
+
     showResult('res-search', html);
 }
 
-// ========== 3. 乐曲/谱面查询 ==========
+// ========== 3. 乐曲/谱面查询（Diving-Fish 基础信息 + LXNS 谱师/别名） ==========
 async function doQuery() {
     var id = document.getElementById('query-id').value.trim();
     var diff = document.getElementById('query-diff').value;
     if (!id) return showResult('res-query', '请输入歌曲编号', true);
     showLoading('res-query');
 
+    // 并行请求 Diving-Fish 和 LXNS 数据
     var params = { id: id };
     if (diff) params.diff = diff;
-    var r = await apiGet('query', params);
+    var dfPromise = apiGet('query', params);
+
+    // LXNS 查询：DX ID（>=10000）需转回原始 ID（-10000）
+    var lxnsId = (parseInt(id) >= 10000) ? String(parseInt(id) - 10000) : id;
+    var lxnsPromise = fetchLxnsSong(lxnsId);
+    var aliasPromise = fetchLxnsAliases();
+
+    var r = await dfPromise;
     if (r.status !== 'ok') return showResult('res-query', r.data, true);
 
     var d = r.data;
+    var lxnsData = await lxnsPromise;
+    var aliasMap = await aliasPromise;
 
     if (typeof d === 'object' && d.title) {
-        // 乐曲基本信息
+        // ===== 乐曲基本信息 =====
         var levels = d.levels.split('/');
-        showResult('res-query',
-            '<div class="song-card">' +
-                '<img class="song-cover" src="' + d.cover + '" alt="cover" onerror="this.style.display=\'none\'">' +
-                '<div class="song-info">' +
-                    '<h3>' + renderTypeBadge(d.type) + d.title + '</h3>' +
-                    '<p>ID: ' + d.id + ' | 艺术家: ' + d.artist + '</p>' +
-                    '<p>分类: ' + d.genre + ' | BPM: ' + d.bpm + ' | 版本: ' + d.version + '</p>' +
-                    '<div class="song-levels">' + renderLevels(levels) + '</div>' +
-                '</div>' +
-            '</div>'
-        );
+        var html = '';
+
+        // 主信息卡片
+        html += '<div class="song-card">' +
+            '<img class="song-cover" src="' + d.cover + '" alt="cover" onerror="this.style.display=\'none\'">' +
+            '<div class="song-info">' +
+                '<h3>' + renderTypeBadge(d.type) + d.title + '</h3>' +
+                '<p>ID: ' + d.id + ' | 艺术家: ' + d.artist + '</p>' +
+                '<p>分类: ' + d.genre + ' | BPM: ' + d.bpm + ' | 版本: ' + (VERSION_SHORT[d.version] || d.version) + '</p>' +
+                '<div class="song-levels">' + renderLevels(levels) + '</div>' +
+            '</div>' +
+        '</div>';
+
+        // 音频播放
+        html += '<audio class="song-audio" controls preload="none" style="width:100%;margin-top:10px;">' +
+            '<source src="https://assets2.lxns.net/maimai/music/' + parseInt(d.id, 10) + '.mp3" type="audio/mpeg">' +
+            '您的浏览器不支持音频播放' +
+        '</audio>';
+
+        // ===== LXNS 补充信息：各难度谱师（标准/DX 分开显示） =====
+        if (lxnsData && lxnsData.id) {
+            var diffNames = ['Basic', 'Advanced', 'Expert', 'Master', 'Re:MASTER'];
+            var diffCls = ['lv-bas', 'lv-adv', 'lv-exp', 'lv-mst', 'lv-re'];
+
+            /** 渲染单个谱面表格 */
+            function renderCharterTable(charts, label) {
+                if (!charts || charts.length === 0) return '';
+                var h = '<div class="song-section"><h4 class="section-title-sm">' + label + '</h4><table class="charter-table">';
+                h += '<tr><th>难度</th><th>等级</th><th>定数</th><th>谱师</th></tr>';
+                for (var ci = 0; ci < charts.length && ci < 5; ci++) {
+                    var ch = charts[ci];
+                    var di = ch.difficulty;
+                    h += '<tr>' +
+                        '<td><span class="level-tag ' + diffCls[di] + '">' + diffNames[di] + '</span></td>' +
+                        '<td>' + (ch.level || '-') + '</td>' +
+                        '<td>' + (ch.level_value != null ? ch.level_value : '-') + '</td>' +
+                        '<td>' + (ch.note_designer || '-') + '</td>' +
+                    '</tr>';
+                }
+                h += '</table></div>';
+                return h;
+            }
+
+            // 标准谱面
+            var stdCharts = lxnsData.difficulties ? lxnsData.difficulties.standard : [];
+            html += renderCharterTable(stdCharts, '各难度谱面信息（标准）');
+
+            // DX 谱面
+            var dxCharts = lxnsData.difficulties ? lxnsData.difficulties.dx : [];
+            html += renderCharterTable(dxCharts, '各难度谱面信息（DX）');
+        }
+
+        // ===== 别名（用原始 ID 查找） =====
+        var aliases = aliasMap[lxnsId];
+        if (aliases && aliases.length > 0) {
+            var aliasStr = aliases.map(function(a){ return '<span class="alias-tag">' + a + '</span>'; }).join('');
+            html += '<div class="song-section"><h4 class="section-title-sm">乐曲别名</h4><div class="alias-list">' + aliasStr + '</div></div>';
+        }
+
+        showResult('res-query', html);
     } else if (typeof d === 'string' || d.chart_info) {
-        // 谱面详情
+        // 谱面详情（原有逻辑保持不变）
         var info = typeof d === 'string' ? d : d.title + '\n' + d.id + '\n' + d.cover + '\n' + d.chart_info;
         showResult('res-query', info.replace(/\n/g, '<br>'));
     } else {
@@ -285,7 +546,9 @@ function maimaiHash(qq) {
  * 获取封面图 5 位 ID（与 PHP 端 get_cover_len5_id 一致）
  */
 function getCoverLen5Id(mid) {
+    if (!mid || mid === '' || mid === 'undefined' || mid === 'null') return '00000';
     mid = parseInt(mid, 10);
+    if (isNaN(mid) || !isFinite(mid)) return '00000';
     if (mid > 10000 && mid <= 11000) mid -= 10000;
     var s = String(mid);
     while (s.length < 5) s = '0' + s;
@@ -293,31 +556,45 @@ function getCoverLen5Id(mid) {
 }
 
 /**
- * 加载乐曲数据（首次从服务器获取，之后缓存到 localStorage）
+ * 加载乐曲数据（直接从 Diving-Fish 公开 API 获取，缓存到 localStorage）
  */
 var _musicDataCache = null;
+var MUSIC_DATA_VERSION = '2026-06b'; // 更新此值可强制刷新缓存
+var MUSIC_DATA_API = 'https://www.diving-fish.com/api/maimaidxprober/music_data';
 async function loadMusicData() {
-    // 先检查内存缓存
+    // 内存缓存
     if (_musicDataCache) return _musicDataCache;
 
-    // 再检查 localStorage 缓存（带版本号，方便更新时失效）
+    // localStorage 缓存（带版本号）
     var lsKey = 'mai_music_data';
+    var verKey = 'mai_music_data_ver';
     var cached = localStorage.getItem(lsKey);
-    if (cached) {
+    var savedVer = localStorage.getItem(verKey);
+
+    if (cached && savedVer === MUSIC_DATA_VERSION) {
         try {
             _musicDataCache = JSON.parse(cached);
+            console.log('[乐曲数据] 从 localStorage 加载 (' + _musicDataCache.length + ' 首)');
             return _musicDataCache;
         } catch (e) {}
     }
 
-    // 从服务器加载
+    // 从 Diving-Fish API 获取最新数据
+    console.log('[乐曲数据] 正在从 Diving-Fish API 获取...');
     try {
-        var res = await fetch('cache/music_data.json');
+        var res = await fetch(MUSIC_DATA_API);
+        if (!res.ok) throw new Error('HTTP ' + res.status);
         _musicDataCache = await res.json();
-        localStorage.setItem(lsKey, JSON.stringify(_musicDataCache));
+        try {
+            localStorage.setItem(lsKey, JSON.stringify(_musicDataCache));
+            localStorage.setItem(verKey, MUSIC_DATA_VERSION);
+        } catch (e) {
+            console.warn('[乐曲数据] 缓存写入失败:', e.message);
+        }
+        console.log('[乐曲数据] 已缓存 (' + _musicDataCache.length + ' 首)');
         return _musicDataCache;
     } catch (e) {
-        console.warn('加载乐曲数据失败:', e.message);
+        console.error('[乐曲数据] 获取失败:', e.message);
         return [];
     }
 }
@@ -421,7 +698,7 @@ async function doFortune() {
         songId: music.id,
         songTitle: music.title,
         songType: music.type,
-        coverUrl: 'https://cdn.jsdmirror.com/gh/nkqa/maimai-cover-images@main/covers/' + getCoverLen5Id(music.id) + '.png',
+        coverUrl: 'https://rhythm-games-cover-images.mcneko.com/maimai/' + getCoverLen5Id(music.id) + '.png',
         levels: music.level || []
     };
 
@@ -560,7 +837,32 @@ function buildBestListBrowser(charts, size, isB50, titleToIdMap) {
         var achievement = c.achievements;
         var ra = isB50 ? computeRaB50(ds, achievement) : computeRaB40(ds, achievement);
         // 通过曲名查找歌曲 ID（用于封面图和详情跳转）
-        var musicId = c.id || (titleToIdMap ? (titleToIdMap[c.title] || '') : '');
+        // 4级匹配：原始ID → 精确标题 → 规范化标题 → 子串模糊
+        var musicId = c.id || '';
+        if (!musicId && titleToIdMap) {
+            musicId = (titleToIdMap.exact && titleToIdMap.exact[c.title]) || '';
+        }
+        if (!musicId && titleToIdMap && titleToIdMap.norm) {
+            musicId = titleToIdMap.norm[normalizeTitle(c.title)] || '';
+        }
+        // 子串兜底：取规范化后最长的子串去查
+        if (!musicId && titleToIdMap && titleToIdMap.substr) {
+            var qNorm = normalizeTitle(c.title);
+            if (qNorm && qNorm.length >= 4) {
+                // 从长到短尝试子串匹配（越长越精确）
+                for (var sl = Math.min(qNorm.length, 12); sl >= 4; sl--) {
+                    for (var sp = 0; sp <= qNorm.length - sl; sp++) {
+                        var sub = qNorm.substr(sp, sl);
+                        if (titleToIdMap.substr[sub] && titleToIdMap.substr[sub].length === 1) {
+                            musicId = titleToIdMap.substr[sub][0];
+                            break;
+                        }
+                    }
+                    if (musicId) break;
+                }
+            }
+        }
+        if (!musicId) console.warn('[Best封面] 未匹配到ID:', c.title, '| 原始ID:', c.id);
         list.push({
             id: musicId,
             title: c.title,
@@ -582,18 +884,57 @@ function buildBestListBrowser(charts, size, isB50, titleToIdMap) {
 }
 
 /**
+ * 规范化曲名（去空格、统一标点、去除版本后缀，用于模糊匹配）
+ */
+function normalizeTitle(title) {
+    if (!title) return '';
+    return String(title)
+        .replace(/[\s\u3000\u00A0]+/g, '')           // 去除全角/半角空格
+        .replace(/[。．.]+$/, '')                      // 去除末尾句号
+        .replace(/[（）\(\)\[\]【】\{\}]/g, '')         // 去除各类括号
+        .replace(/^[Ａ-Ｚａ-ｚ０-９]+$/, function(s) {  // 全角字母数字转半角
+            var r = '';
+            for (var i = 0; i < s.length; i++) {
+                var c = s.charCodeAt(i);
+                if (c >= 0xFF10 && c <= 0xFF19) r += String.fromCharCode(c - 0xFEE0);  // 全角数字
+                else if (c >= 0xFF21 && c <= 0xFF3A || c >= 0xFF41 && c <= 0xFF5A) r += String.fromCharCode(c - 0xFEE0);  // 全角字母
+                else r += s[i];
+            }
+            return r;
+        })
+        .toLowerCase();
+}
+
+/**
  * 从缓存的乐曲数据中构建 曲名→ID 映射表
- * （与 PHP 端 findMusicIdByTitle 一致）
+ * 同时构建规范化版本 + 子串索引用于多级模糊匹配
  */
 function buildTitleToIdMap(musicData) {
-    var map = {};
+    var exactMap = {};
+    var normMap = {};       // 规范化标题 → ID
+    var substrMap = {};     // 子串 → [ID]（长度>=4的子串）
     for (var i = 0; i < musicData.length; i++) {
         var m = musicData[i];
         if (m.title && m.id) {
-            map[m.title] = String(m.id);
+            var sid = String(m.id);
+            exactMap[m.title] = sid;
+            var norm = normalizeTitle(m.title);
+            if (norm && !normMap[norm]) {
+                normMap[norm] = sid;
+            }
+            // 构建子串索引（长度 >= 4 的连续子串）
+            if (norm && norm.length >= 4) {
+                for (var len = 4; len <= norm.length; len++) {
+                    for (var start = 0; start <= norm.length - len; start++) {
+                        var sub = norm.substr(start, len);
+                        if (!substrMap[sub]) substrMap[sub] = [];
+                        if (substrMap[sub].indexOf(sid) === -1) substrMap[sub].push(sid);
+                    }
+                }
+            }
         }
     }
-    return map;
+    return { exact: exactMap, norm: normMap, substr: substrMap };
 }
 
 /**
@@ -645,7 +986,7 @@ async function renderBestCards(data, mode, username) {
         var fsText = fsLabels[song.fs] || '';
 
         return '<div class="best-card" style="background:' + bgColor + '">' +
-            '<img class="best-cover" src="https://cdn.jsdmirror.com/gh/nkqa/maimai-cover-images@main/covers/' + getCoverLen5Id(song.id) + '.png" alt="" crossorigin="anonymous" onerror="this.style.display=\'none\'">' +
+            '<img class="best-cover" src="https://rhythm-games-cover-images.mcneko.com/maimai/' + getCoverLen5Id(song.id) + '.png" alt="" crossorigin="anonymous" onerror="this.style.display=\'none\'">' +
             '<div class="best-info">' +
                 '<div class="best-row1"><span class="best-type-badge ' + typeCls + '">' + typeLabel + '</span><span class="best-diff">' + diffStr + '</span></div>' +
                 '<div class="best-row2"><span class="best-title">' + song.title + '</span>' + (rateText ? '<span class="best-rate">' + rateText + '</span>' : '') + '</div>' +
@@ -688,8 +1029,8 @@ async function renderBestCards(data, mode, username) {
 
     html += '<div class="best-footer-note">Generated by <a href="https://mcneko.com/tools/maimai/" target="_blank" style="color:#888;text-decoration:none">mcneko.com/tools/maimai/</a></div>';
 
-    // 输出成绩单（不含下载按钮）
-    showResult('res-best', '<div class="best-result-wrap" id="best-screenshot-target">' + html + '</div>');
+    // 输出成绩单（包裹在等比缩放容器内）
+    showResult('res-best', '<div class="best-scaling-wrap"><div class="best-result-wrap" id="best-screenshot-target">' + html + '</div></div>');
 
     // 显示"生成图片并下载"按钮（在查询按钮下方）
     var btnWrap = document.getElementById('btn-best-download-wrap');
@@ -698,6 +1039,7 @@ async function renderBestCards(data, mode, username) {
 
 /**
  * 使用 html2canvas 将浏览器端渲染的成绩单转为 PNG 图片并触发下载
+ * 参考 EasyMai 方案：临时修改样式截图，完成后恢复，确保任何屏幕输出一致
  */
 async function downloadBestImage() {
     var btn = document.getElementById('btn-best-download');
@@ -713,19 +1055,43 @@ async function downloadBestImage() {
             return;
         }
 
-        // 检查 html2canvas 是否已加载
         if (typeof html2canvas === 'undefined') {
             alert('图片生成库尚未加载完成，请稍后再试');
             return;
         }
 
+        // ===== 仿 EasyMai：临时修改样式进行截图 =====
+        var wrap = target.closest('.best-scaling-wrap');
+
+        // 保存原始样式
+        var savedWrapTransform = wrap ? wrap.style.transform : '';
+        var savedTargetWidth = target.style.width;
+        var savedTargetMaxWidth = target.style.maxWidth;
+
+        // 1. 移除父容器缩放（让内部以原始尺寸渲染）
+        if (wrap) wrap.style.transform = 'none';
+
+        // 2. 强制目标固定宽度
+        target.style.width = '1200px';
+        target.style.maxWidth = 'none';
+
+        // 3. 等待浏览器重绘
+        await new Promise(function(r) { return setTimeout(r, 100); });
+
+        // 4. 截图（固定尺寸 + 2x 分辨率）
         var canvas = await html2canvas(target, {
-            backgroundColor: '#121226',
+            width: 1200,
             scale: 2,
+            backgroundColor: '#121226',
             useCORS: true,
             allowTaint: false,
             logging: false
         });
+
+        // 5. 恢复原始样式
+        if (wrap) wrap.style.transform = savedWrapTransform;
+        target.style.width = savedTargetWidth;
+        target.style.maxWidth = savedTargetMaxWidth;
 
         // 触发下载（文件名从当前查询参数获取）
         var mode = (document.getElementById('best-mode') || {}).value || 'b50';
